@@ -98,10 +98,14 @@ function InspectorPanel({
     setMode("edit");
   };
 
-  // An activity is something that happened, so its day cannot be in the
+  // An activity is something that happened, so it cannot be moved into the
   // future — unless it is a planned entry, which is the future by design.
+  // Leaving the date as it was is always fine: one already in the future
+  // (MCP and the API do not refuse it) must not lock every other field.
   const today = todayISO();
-  const dateOk = /^\d{4}-\d{2}-\d{2}$/.test(draft.date) && (activity.planned || draft.date <= today);
+  const dateOk =
+    draft.date === activity.date ||
+    (/^\d{4}-\d{2}-\d{2}$/.test(draft.date) && (activity.planned || draft.date <= today));
 
   const save = () => {
     const effort = Number(draft.effort);
