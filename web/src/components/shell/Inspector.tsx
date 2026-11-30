@@ -5,7 +5,7 @@ import { Button, Field, Input, SectionLabel, Select, cn } from "@grewelltech/con
 import type { ActivityEntry, ActivityType } from "@/domain/types";
 import { useAppDispatch, useAppState } from "@/state/AppStore";
 import { isClosedProject, projectById, selectedActivity } from "@/state/selectors";
-import { formatFull } from "@/lib/time";
+import { formatFull, todayISO } from "@/lib/time";
 import { projectColorVar } from "@/lib/projectColors";
 import { ProjectMark } from "@/components/common/ProjectMark";
 import {
@@ -53,6 +53,10 @@ interface Draft {
   type: ActivityType;
   effort: string;
   nextAction: string;
+  /** The local day it happened, yyyy-MM-dd. Editable so a fact logged on the
+   *  wrong day (or logged late, from the check-off strip that always says
+   *  today) can be put where it belongs — summaries file work by this date. */
+  date: string;
   /** Which project the activity belongs to. Editable so a fact logged
    *  against the wrong project can be reattributed rather than deleted and
    *  retyped, which would lose its date, effort and id. */
@@ -77,6 +81,7 @@ function InspectorPanel({
     type: activity.type,
     effort: activity.effortHours != null ? String(activity.effortHours) : "",
     nextAction: activity.nextAction ?? "",
+    date: activity.date,
     projectId: activity.projectId,
   }));
 
@@ -87,10 +92,20 @@ function InspectorPanel({
       type: activity.type,
       effort: activity.effortHours != null ? String(activity.effortHours) : "",
       nextAction: activity.nextAction ?? "",
+      date: activity.date,
       projectId: activity.projectId,
     });
     setMode("edit");
   };
+
+  // An activity is something that happened, so it cannot be moved into the
+  // future — unless it is a planned entry, which is the future by design.
+  // Leaving the date as it was is always fine: one already in the future
+  // (MCP and the API do not refuse it) must not lock every other field.
+  const today = todayISO();
+  const dateOk =
+    draft.date === activity.date ||
+    (/^\d{4}-\d{2}-\d{2}$/.test(draft.date) && (activity.planned || draft.date <= today));
 
   const save = () => {
     const effort = Number(draft.effort);
@@ -100,6 +115,9 @@ function InspectorPanel({
       type: draft.type,
       effortHours: draft.effort.trim() === "" || Number.isNaN(effort) ? undefined : effort,
       nextAction: draft.nextAction.trim() || undefined,
+      // A cleared or half-typed date input keeps the current day: every
+      // activity has one, and there is nothing sensible to clear it to.
+      date: dateOk ? draft.date : activity.date,
       // Reassigning does not touch the date: the fact happened when it
       // happened, only its attribution was wrong. An activity always belongs
       // to some project, so an empty choice keeps the current one rather than
@@ -165,6 +183,16 @@ function InspectorPanel({
                   "font-sans text-[0.85rem] leading-relaxed text-gtc-text placeholder:text-gtc-muted/70",
                   "transition-shadow focus:border-gtc-accent focus:outline-none focus:shadow-gtc-focus"
                 )}
+              />
+            </Field>
+            <Field label="Date" htmlFor="insp-date">
+              <Input
+                id="insp-date"
+                type="date"
+                value={draft.date}
+                max={activity.planned ? undefined : today}
+                onChange={(e) => setDraft({ ...draft, date: e.target.value })}
+                className="!w-[10rem]"
               />
             </Field>
             <Field label="Project" htmlFor="insp-project">
@@ -366,7 +394,7 @@ function InspectorPanel({
             <Button size="sm" variant="ghost" noGlyph onClick={() => setMode("view")}>
               Cancel
             </Button>
-            <Button size="sm" variant="primary" onClick={save}>
+            <Button size="sm" variant="primary" onClick={save} disabled={!dateOk}>
               Save
             </Button>
           </>
